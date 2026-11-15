@@ -46,45 +46,6 @@ Each script reads from `data/`, prints a short summary and writes to `results/<a
 A GPU is used when available for examples 1 and 3; example 2 runs on the CPU. Each example takes about
 one minute on a workstation with one GPU.
 
-## What each example does
-
-**1. `run_genomap.py`.** Normalises the counts, keeps 6,400 highly variable genes and standardises each gene.
-Genes (32-component embedding, one learned linear map) attend to the pixels of a 40 x 40 grid (fixed encoding
-of the pixel's distance from the centre). The layout is trained without cell labels so that co-expressed genes
-share a ring, then every gene is assigned one pixel and a weight.
-
-- `layout.csv`: pixel, radius and weight of every gene
-- `genomaps.npz`: one 40 x 40 image per cell
-- `genomaps_by_cell_type.png`: mean profile of each cell type drawn as rings
-
-Printed check: mean absolute correlation of gene pairs on the same ring (0.018) and on different rings (0.011).
-
-**2. `run_trajectory.py`.** Groups cells into 10, 30 and 100 populations, builds for each population a change
-signal (the part of its unspliced profile not explained by its spliced profile) and a state (its spliced
-profile), and trains the attention between adjacent populations. From the three population maps it derives a
-time ordering of all cells without a starting state, a cell-to-cell transition matrix, and displayed
-directions without and with a prior (one starting cell chosen by transcriptome breadth).
-
-- `transition_map.npz`: population maps, cell-level transitions, orderings, arrows
-- `model.pt`: trained encoders
-- `trajectory.png`: clusters, and ordering with directions without and with the prior
-
-Printed check: the ordering runs Ductal (0.18) -> Ngn3 low (0.19) -> Ngn3 high (0.42) -> Pre-endocrine (0.66)
--> endocrine cell types (0.74 to 0.79) without any starting state.
-
-**3. `run_deconvolution.py`.** Builds a bank of reference pseudobulks with known compositions and a set of
-training mixtures from the single-cell reference, trains the attention from mixtures to the bank (five random
-initialisations) and estimates the composition of 12 bulk samples. The measured proportions are used only to
-score the result.
-
-- `estimated_proportions.csv`: estimated composition of every sample (first initialisation)
-- `accuracy.csv`: per-sample correlation with flow cytometry and mean absolute error, per initialisation
-- `attention_map.npz`: the map from samples to reference pseudobulks, with the compositions of the pseudobulks
-- `estimated_vs_measured.png`
-
-Printed check: mean per-sample correlation 0.60 on the example reference. With the full reference
-(68,579 cells) the same code gives 0.66, the value reported in the paper.
-
 ## Example data
 
 The examples use subsets of public datasets so that the folder stays small.
