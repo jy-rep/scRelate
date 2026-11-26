@@ -10,6 +10,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
+from sklearn.neighbors import NearestNeighbors
 
 from .attention import attention
 
@@ -200,3 +201,17 @@ def untrained_control(bank_expr, bank_comp, mixtures, top_k=10):
     best = np.argsort(-corr, axis=1)[:, :top_k]
     weight = np.clip(np.take_along_axis(corr, best, 1), 0, None)
     return (weight[:, :, None] * bank_comp[best]).sum(1) / (weight.sum(1, keepdims=True) + 1e-12)
+
+
+# ------------------------------------------------------------------ spatial data
+def smooth_between_spots(composition, coordinates, weight=0.5, rounds=3, n_neighbors=6):
+    """For spatial spots, after training: every estimate is repeatedly averaged with the mean estimate of its
+    adjacent spots (the `n_neighbors` nearest ones, made symmetric). Rows stay compositions."""
+    nearest = NearestNeighbors(n_neighbors=n_neighbors + 1).fit(coordinates).kneighbors(coordinates)[1][:, 1:]
+    adjacent = np.zeros((len(coordinates), len(coordinates)), bool)
+    adjacent[np.repeat(np.arange(len(coordinates)), n_neighbors), nearest.ravel()] = True
+    adjacent = adjacent | adjacent.T
+    average = adjacent / adjacent.sum(1, keepdims=True)
+    for _ in range(rounds):
+        composition = composition + weight * (average @ composition - composition)
+    return composition
