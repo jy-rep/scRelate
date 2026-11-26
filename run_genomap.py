@@ -26,7 +26,7 @@ print(f"{X.shape[0]} cells x {X.shape[1]} genes")
 
 # 2. learn the layout (no cell labels are used)
 corr = gm.gene_correlation(X)
-pixel, weight = gm.train_layout(gm.gene_embedding(X), corr, grid=GRID)
+pixel, weight, query = gm.train_layout(gm.gene_profiles(X), corr, grid=GRID)
 
 row, col = pixel // GRID, pixel % GRID
 radius = np.sqrt((row - (GRID - 1) / 2) ** 2 + (col - (GRID - 1) / 2) ** 2)
@@ -42,8 +42,8 @@ np.fill_diagonal(different, False)
 print(f"mean |correlation| of gene pairs: same ring {corr[same_ring].mean():.4f}, "
       f"different rings {corr[different].mean():.4f}")
 
-# 4. one image per cell
-images = gm.to_images(X, pixel, weight, GRID)
+# 4. one image per cell, after re-estimating each gene's value from the genes on neighbouring rings
+images = gm.to_images(gm.reestimate(X, query, pixel, GRID), pixel, weight, GRID)
 cell_type = adata.obs["cell_type"].astype(str).to_numpy()
 np.savez_compressed(os.path.join(OUT, "genomaps.npz"), images=images.astype(np.float16), cell_type=cell_type)
 
