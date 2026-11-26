@@ -1,5 +1,5 @@
 """Example 1 - gene-to-grid map (genoMap).
-Learn a label-free gene layout for a breast cancer atlas and draw cells as images.
+Learn a label-free gene layout for a breast cancer atlas, draw cells as images, and classify cells from few labels.
 
     python run_genomap.py            ->  results/genomap/
 """
@@ -11,7 +11,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import scanpy as sc
+import torch
+import torch.nn.functional as F
 
+from model import classifier as clf
 from model import genomap as gm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,4 +61,36 @@ for ax, t in zip(axes, types):
     ax.axis("off")
 fig.tight_layout()
 fig.savefig(os.path.join(OUT, "genomaps_by_cell_type.png"), dpi=200)
+
+# 6. few-label classification: 1,600 genes, 300 labelled cells, five draws of labelled and test cells
+#      a CNN on the genoMaps
+#      the same with the genes shuffled among the learned positions   (does the layout matter?)
+#      a fully connected network of the same size on the expression vector   (does the image help?)
+X16, genes16 = gm.preprocess(adata, n_genes=1600)
+pixel16, weight16, query16 = gm.train_layout(gm.gene_profiles(X16), gm.gene_correlation(X16), grid=GRID, verbose=False)
+draw = gm.image_matrix(query16, pixel16, weight16, GRID)                     # genes x pixels, with re-estimation
+logged = adata.copy()
+sc.pp.normalize_total(logged, target_sum=1e4)
+sc.pp.log1p(logged)
+logged = torch.from_numpy(logged[:, genes16].X.toarray().astype(np.float32)).to(gm.device)
+values = torch.from_numpy(X16).to(gm.device)
+shuffled = torch.from_numpy(np.random.default_rng(2000).permutation(len(genes16))).to(gm.device)
+methods = {     # name: (classifier, its input values, values -> classifier input, dropout on the genes)
+    "CNN on genoMaps": (clf.cnn, values, lambda x: (x @ draw).view(-1, 1, GRID, GRID), 0.65),
+    "CNN on genoMaps, genes shuffled": (clf.cnn, values, lambda x: (x[:, shuffled] @ draw).view(-1, 1, GRID, GRID), 0.65),
+    "MLP on expression vectors": (lambda k: clf.mlp(len(genes16), k), logged,
+                                  lambda x: F.normalize(x, dim=1) * len(genes16) ** 0.5, 0.0),
+}
+rows = []
+for task in ("cell_subtype", "cell_type"):
+    classes, label = np.unique(adata.obs[task].astype(str).to_numpy(), return_inverse=True)
+    label_dev = torch.from_numpy(label).to(gm.device)
+    for name, (make, x, to_input, gene_dropout) in methods.items():
+        accuracy = [clf.fit(lambda: make(len(classes)), to_input, x, label_dev, *clf.split(label, 42 + i),
+                            gene_dropout=gene_dropout) for i in range(5)]
+        rows.append(dict(task=task, method=name, accuracy=np.mean(accuracy), sd=np.std(accuracy)))
+table = pd.DataFrame(rows)
+table.to_csv(os.path.join(OUT, "classification.csv"), index=False)
+print("test accuracy with 300 labelled cells (mean of five draws):")
+print(table.pivot(index="method", columns="task", values="accuracy").loc[list(methods)].round(3).to_string())
 print("results written to", OUT)

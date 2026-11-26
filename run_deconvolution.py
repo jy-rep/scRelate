@@ -37,8 +37,15 @@ prior = pd.Series({"CD4+T": 0.40, "CD8+T": 0.20, "CD14+ Monocyte": 0.15, "CD19+ 
 ref_expr = dc.match_gene_scale(ref_expr, mixtures)
 bank_expr, bank_comp, train_expr, train_comp = dc.build_bank(ref_expr, labels, types, prior)
 
-# 3. train (five random initialisations) and estimate the compositions of the bulk samples
+# 3. untrained control: the same bank read by plain correlation, with no learning
 pearson = lambda a, b: np.mean([np.corrcoef(x, y)[0, 1] for x, y in zip(a, b)])
+control = dc.untrained_control(bank_expr, bank_comp, mixtures)
+control_row = dict(seed="untrained control", per_sample_r=pearson(control, truth.to_numpy()),
+                   mean_abs_error=np.abs(control - truth.to_numpy()).mean())
+print(f"untrained control: per-sample correlation with flow cytometry {control_row['per_sample_r']:.3f}, "
+      f"mean absolute error {control_row['mean_abs_error']:.3f}")
+
+# 4. train (five random initialisations) and estimate the compositions of the bulk samples
 rows = []
 for seed in range(5):
     estimate, A = dc.train(bank_expr, bank_comp, train_expr, train_comp, mixtures, seed=seed, verbose=False)
@@ -51,12 +58,12 @@ for seed in range(5):
 accuracy = pd.DataFrame(rows)
 print(f"mean over seeds: {accuracy['per_sample_r'].mean():.3f}")
 
-accuracy.to_csv(os.path.join(OUT, "accuracy.csv"), index=False)
+pd.concat([pd.DataFrame([control_row]), accuracy]).to_csv(os.path.join(OUT, "accuracy.csv"), index=False)
 pd.DataFrame(first, index=truth.index, columns=types).to_csv(os.path.join(OUT, "estimated_proportions.csv"))
 np.savez_compressed(os.path.join(OUT, "attention_map.npz"), attention=first_map, bank_compositions=bank_comp,
                     samples=truth.index.to_numpy(str), cell_types=np.array(types))
 
-# 4. figure: estimated against measured proportions
+# 5. figure: estimated against measured proportions
 fig, ax = plt.subplots(figsize=(4.4, 4.4))
 for k, t in enumerate(types):
     ax.scatter(truth[t], first[:, k], s=18, label=t)

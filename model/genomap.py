@@ -229,11 +229,11 @@ def train_layout(profiles, gene_corr, grid=40, epochs=20, steps=150, lam_match=3
 
 # ------------------------------------------------------------------ re-estimation
 @torch.no_grad()
-def reestimate(X, query, pixel, grid=40, width=1.0, ridge=0.01):
-    """Re-estimate each gene's value in a cell from the genes on neighbouring rings.
+def reestimation_matrix(query, pixel, grid=40, width=1.0, ridge=0.01):
+    """Re-estimation of each gene's value in a cell from the genes on neighbouring rings, as one matrix.
     For every gene, the cell's values are fitted to the gene queries by least squares, with nearer rings
     weighted more (Gaussian of the radial distance, `width` pixels); the fitted value replaces the measured one.
-    Returns cells x genes."""
+    Returns genes x genes (on the device): re-estimated values = values @ matrix.T"""
     Q = torch.linalg.qr(torch.from_numpy(query).float().to(device)).Q       # orthonormal basis of the queries
     dim = Q.shape[1]
     row, col = pixel // grid, pixel % grid
@@ -242,8 +242,20 @@ def reestimate(X, query, pixel, grid=40, width=1.0, ridge=0.01):
     # weighted least squares around every gene: (sum_h near[g, h] q_h q_h^T + ridge) coef = sum_h near[g, h] q_h x_h
     gram = (near @ (Q[:, :, None] * Q[:, None, :]).reshape(len(Q), -1)).reshape(len(Q), dim, dim)
     gram = gram + ridge * (gram.diagonal(dim1=1, dim2=2).sum(1) / dim)[:, None, None] * torch.eye(dim, device=device)
-    fit = near * (torch.linalg.solve(gram, Q[:, :, None]).squeeze(2) @ Q.T)                 # x_hat[g] = sum_h fit[g, h] x[h]
-    return (torch.from_numpy(X).to(device) @ fit.T).cpu().numpy()
+    return near * (torch.linalg.solve(gram, Q[:, :, None]).squeeze(2) @ Q.T)                # x_hat[g] = sum_h fit[g, h] x[h]
+
+
+def reestimate(X, query, pixel, grid=40, width=1.0, ridge=0.01):
+    """Cells x genes -> cells x genes, every value re-estimated from the genes on neighbouring rings."""
+    return (torch.from_numpy(X).to(device) @ reestimation_matrix(query, pixel, grid, width, ridge).T).cpu().numpy()
+
+
+def image_matrix(query, pixel, weight, grid=40):
+    """The whole drawing step as one genes x pixels matrix (on the device): re-estimation, then every gene
+    adds weight x value to its pixel. Images = values @ matrix."""
+    T = torch.zeros(len(pixel), grid * grid, device=device)
+    T[torch.arange(len(pixel), device=device), torch.from_numpy(pixel).to(device)] = torch.from_numpy(weight).to(device)
+    return reestimation_matrix(query, pixel, grid).T @ T
 
 
 # ------------------------------------------------------------------ images

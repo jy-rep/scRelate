@@ -11,6 +11,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import torch
 
 from model import trajectory as tj
@@ -52,6 +53,16 @@ print(f"  {'cluster':16s} {'no prior':>9s} {'with prior':>11s}")
 for c in sorted(np.unique(clusters), key=lambda c: order_prior[clusters == c].mean()):
     print(f"  {c:16s} {order[clusters == c].mean():9.2f} {order_prior[clusters == c].mean():11.2f}")
 
+# 6. direction correctness against the known lineage of this tissue (the lineage is used only here)
+#    no prior: the transition map as it is; with prior: the displayed directions
+LINEAGE = [("Ductal", "Ngn3 low EP"), ("Ngn3 low EP", "Ngn3 high EP"), ("Ngn3 high EP", "Pre-endocrine"),
+           ("Pre-endocrine", "Alpha"), ("Pre-endocrine", "Beta"), ("Pre-endocrine", "Delta"), ("Pre-endocrine", "Epsilon")]
+score = tj.direction_correctness(tj.project_scvelo(T, neighbors, umap), umap, clusters, LINEAGE, neighbors)
+score_prior = tj.direction_correctness(arrows_prior, umap, clusters, LINEAGE, neighbors)
+print(f"direction correctness (CBDir): no prior {score:.2f}, with prior {score_prior:.2f}")
+pd.DataFrame({"setting": ["no prior", "with prior"], "direction_correctness": [score, score_prior]}).to_csv(
+    os.path.join(OUT, "direction_correctness.csv"), index=False)
+
 np.savez_compressed(
     os.path.join(OUT, "transition_map.npz"), cell_transitions=T, neighbors=neighbors, ordering=order,
     ordering_prior=order_prior, start_cell=start, arrows=arrows, arrows_prior=arrows_prior,
@@ -60,7 +71,7 @@ np.savez_compressed(
 torch.save(model.state_dict(), os.path.join(OUT, "model.pt"))
 
 
-# 6. figure
+# 7. figure
 def grid_arrows(ax, xy, vec, n=22, min_cells=5):
     """Mean direction of the cells in every square of an n x n grid, drawn at equal length."""
     lo, hi = xy.min(0), xy.max(0)

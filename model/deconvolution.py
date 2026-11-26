@@ -185,3 +185,18 @@ def train(bank_expr, bank_comp, train_expr, train_comp, mixtures, n_keys=200, ep
     with torch.no_grad():
         composition, A, _ = model(queries, bank, bank_comp)
     return composition.cpu().numpy(), A.cpu().numpy()
+
+
+# ------------------------------------------------------------------ untrained control
+def untrained_control(bank_expr, bank_comp, mixtures, top_k=10):
+    """The same bank read without any learning. Every mixture is compared with every reference pseudobulk
+    by Pearson correlation of their log-normalised profiles; its composition is the average of the `top_k`
+    most correlated pseudobulks, weighted by the correlations (negative ones count as zero)."""
+    def centred(expr):
+        logged = np.log1p(library_normalize(expr))
+        logged = logged - logged.mean(1, keepdims=True)
+        return logged / (np.linalg.norm(logged, axis=1, keepdims=True) + 1e-12)
+    corr = centred(mixtures) @ centred(bank_expr).T
+    best = np.argsort(-corr, axis=1)[:, :top_k]
+    weight = np.clip(np.take_along_axis(corr, best, 1), 0, None)
+    return (weight[:, :, None] * bank_comp[best]).sum(1) / (weight.sum(1, keepdims=True) + 1e-12)

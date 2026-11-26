@@ -1,0 +1,7 @@
+task,method,accuracy,sd
+cell_subtype,CNN on genoMaps,0.728600025177002,0.027911294546723624
+cell_subtype,"CNN on genoMaps, genes shuffled",0.5466000318527222,0.027361284632422676
+cell_subtype,MLP on expression vectors,0.6612000346183777,0.013227248795678725
+cell_type,CNN on genoMaps,0.9516000509262085,0.00711617390659279
+cell_type,"CNN on genoMaps, genes shuffled",0.805400037765503,0.04073623801117913
+cell_type,MLP on expression vectors,0.9306000471115112,0.009520513840772744

@@ -1,5 +1,8 @@
 # scRelate
 
+**This repository holds the code behind the paper: it reproduces the paper's models and their core results on
+the included examples. A more user-friendly package is under development and will be released here.**
+
 scRelate describes three single-cell analyses with one operator: a row-stochastic attention map between
 source elements and target elements,
 
@@ -23,6 +26,7 @@ scRelate/
   model/
     attention.py        the shared operator (one function, used by all three applications)
     genomap.py          gene-to-grid map
+    classifier.py       few-label classifiers used to test the genoMaps (example 1)
     trajectory.py       developmental transition map
     deconvolution.py    mixture-to-reference map
   data/                 example datasets (see "Example data")
@@ -43,8 +47,34 @@ python run_deconvolution.py
 ```
 
 Each script reads from `data/`, prints a short summary and writes to `results/<application>/`.
-A GPU is used when available for examples 1 and 3; example 2 runs on the CPU. Each example takes about
-one minute on a workstation with one GPU.
+A GPU is used when available for examples 1 and 3; example 2 runs on the CPU. The examples take one to
+three minutes each on a workstation with one GPU.
+
+## Expected output
+
+Each script prints the numbers below (the last digit can differ between machines).
+
+**Example 1, gene-to-grid map.** Genes on the same ring are more strongly co-expressed than genes on different
+rings (mean absolute correlation 0.022 against 0.011). Test accuracy when a classifier is trained on 300
+labelled cells, mean of five draws:
+
+| | cell subtype | cell type |
+|---|---|---|
+| CNN on genoMaps | 0.729 | 0.952 |
+| CNN on genoMaps, genes shuffled among the learned positions | 0.547 | 0.805 |
+| MLP of the same size on expression vectors | 0.661 | 0.931 |
+
+**Example 2, developmental transition map.** With and without the prior, the ordering runs from ductal cells
+through Ngn3-expressing progenitors and pre-endocrine cells to the endocrine cell types. Direction correctness
+against the known lineage (CBDir) is 0.50 without a prior and 0.58 with one starting cell.
+
+**Example 3, mixture-to-reference map.** The per-sample correlation with flow cytometry is 0.531 for the
+untrained control (the same reference bank read by plain correlation, with no learning) and 0.604 after
+training (mean of five initialisations, 0.599 to 0.614).
+
+Examples 1 and 3 run on subsets of the datasets used in the paper, so their numbers differ from the paper's;
+the comparisons point the same way. Example 2 uses the complete pancreas dataset and gives the paper's values
+for it.
 
 ## Example data
 
@@ -52,7 +82,7 @@ The examples use subsets of public datasets so that the folder stays small.
 
 | file | content | source |
 |---|---|---|
-| `data/genomap/breast_atlas_subset.h5ad` | raw counts of 4,996 cells (a random subset that keeps the cell-type proportions), all detected genes, with cell-type labels | breast cancer atlas, Wu et al. 2021 (GSE176078) |
+| `data/genomap/breast_atlas_subset.h5ad` | raw counts of 4,996 cells (a random subset that keeps the cell-type proportions), all detected genes, with cell-type and subtype labels | breast cancer atlas, Wu et al. 2021 (GSE176078) |
 | `data/trajectory/pancreas.h5ad` | spliced and unspliced counts of 3,696 cells for the 9,266 genes detected in at least 20 cells in both, with cluster labels and UMAP coordinates | pancreatic endocrinogenesis E15.5, Bastidas-Ponce et al. 2019 (GSE132188) |
 | `data/deconvolution/pbmc_reference.h5ad` | library-size-normalised expression of 13,716 reference cells (20 % of every cell type) for 1,600 marker genes, with cell-type labels | 68k PBMC, Zheng et al. 2017 |
 | `data/deconvolution/pbmc_bulk.h5ad` | 12 bulk PBMC samples, same 1,600 genes | Monaco et al. 2019 (GSE107011) |

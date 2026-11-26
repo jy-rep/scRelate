@@ -264,3 +264,37 @@ def project(T, neighbors, embedding, rounds=3):
     for _ in range(rounds):
         V = 0.67 * V + 0.33 * (G @ V)
     return V
+
+
+# ------------------------------------------------------------------ evaluation against a known lineage
+def project_scvelo(T, neighbors, embedding):
+    """Direction of every cell by scVelo's velocity-embedding rule: the unit displacements toward its
+    neighbours, weighted by the transition probabilities, minus their unweighted mean. Used to score a
+    transition matrix as it is, without an ordering."""
+    V = np.zeros_like(embedding, dtype=float)
+    for i in range(len(T)):
+        reached = (T[i] > 0) & (neighbors[i] != i)
+        if not reached.any():
+            continue
+        step = embedding[neighbors[i][reached]] - embedding[i]
+        length = np.linalg.norm(step, axis=1)
+        step = step / np.where(length > 0, length, 1.0)[:, None]
+        V[i] = T[i][reached] @ step - T[i][reached].mean() * step.sum(0)
+    return V
+
+
+def direction_correctness(V, embedding, groups, lineage, neighbors):
+    """Cross-boundary direction correctness (CBDir). For every lineage step A -> B, take the cells of A that
+    have neighbours in B and average the cosine between a cell's direction and its displacement to those
+    neighbours; the score is the mean over the lineage steps (1 = all directions follow the lineage)."""
+    per_step = []
+    for source, target in lineage:
+        cosines = []
+        for i in np.flatnonzero(groups == source):
+            across = neighbors[i][groups[neighbors[i]] == target]
+            if len(across) == 0:
+                continue
+            step = embedding[across] - embedding[i]
+            cosines.append(np.mean(step @ V[i] / (np.linalg.norm(step, axis=1) * np.linalg.norm(V[i]) + 1e-30)))
+        per_step.append(np.mean(cosines))
+    return float(np.mean(per_step))
