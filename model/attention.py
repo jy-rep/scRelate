@@ -1,4 +1,4 @@
-"""The scRelate mapping operator, shared by the three applications."""
+"""The scMRL mapping operator, shared by the three applications."""
 import torch
 
 

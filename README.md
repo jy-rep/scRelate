@@ -1,9 +1,15 @@
-# scRelate
+# scMRL
 
 **This repository holds the code behind the paper: it reproduces the paper's models and their core results on
 the included examples. A more user-friendly package is under development and will be released here.**
 
-scRelate describes three single-cell analyses with one operator: a row-stochastic attention map between
+![Fig. 1 of the paper](figures/fig1.png)
+
+*Fig. 1 of the paper. (A) One question at three biological scales: which source relates to which target?
+(B) One formulation: scMRL learns an attention map from sources (data space 1) to targets (data space 2), and
+the estimate of each application is read from the map.*
+
+scMRL describes three single-cell analyses with one operator: a row-stochastic attention map between
 source elements and target elements,
 
     A = softmax( Q K^T / (sqrt(d) * tau) )
@@ -23,7 +29,7 @@ application, and a second deconvolution example on spatial spots.
 ## Layout
 
 ```
-scRelate/
+scMRL/
   model/
     attention.py        the shared operator (one function, used by all three applications)
     genomap.py          gene-to-grid map
@@ -36,6 +42,7 @@ scRelate/
   run_deconvolution.py  example 3 (bulk samples)
   run_deconvolution_spatial.py  example 4 (spatial spots)
   results/              written by the examples
+  figures/fig1.png      Fig. 1 of the paper (shown above)
 ```
 
 ## Running
